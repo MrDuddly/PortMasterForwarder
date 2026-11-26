@@ -657,8 +657,20 @@ class CategoryList(Menu):
         elif a == "x":
             c = cs[self.i]
             app.push(IconPicker(app, "Icon of '%s'" % c["name"], c.get("theme", ""), lambda k, f=c["folder"]: self.change(f, theme=k)))
+        elif a in ("y", "start"):
+            c, wipe = cs[self.i], a == "start"
+            msg = "Remove category '%s' from the menu and delete its shortcuts%s? Your games stay." % (c["name"], " AND its game list and images" if wipe else "")
+            app.push(Confirm(app, msg, lambda f=c["folder"], w=wipe: self.remove(f, w)))
         elif a == "back":
             app.stack.pop()
+
+    def remove(self, folder, wipe):
+        app = self.app
+        core.remove_category(app.cfg, folder, wipe=wipe, log=app.say)
+        app.save()
+        self.i = max(0, min(self.i, len(self.cats()) - 1))
+        self.top = min(self.top, self.i)
+        app.job("Updating menu", lambda: reload_es(app), lambda r: setattr(app, "toast", "Category removed"))
 
     def change(self, folder, name=None, theme=None):
         app = self.app
@@ -673,7 +685,7 @@ class CategoryList(Menu):
         a = self.app
         a.header("Edit categories")
         self.draw_rows([(c["name"], c.get("theme", ""), FG) for c in self.cats()], a.W, rx=0.66)
-        a.footer("A:Rename  X:Icon  B:Back")
+        a.footer("A:Rename  X:Icon  Y:Remove  START:Remove+lists  B:Back")
 
 
 class MainMenu(Menu):
@@ -784,7 +796,7 @@ class GameScreen(Menu):
         return self.app.cfg["games"].setdefault(self.name, {})
 
     def row_tags(self):
-        return ["cat", "preset"] + list(core.BLOCK_FIELDS) + ["image", "save"]
+        return ["cat", "preset"] + list(core.BLOCK_FIELDS) + ["image", "save", "remove", "delete"]
 
     def src(self, tag):
         return (self.st.get("src") or {}).get(tag, "auto")
@@ -831,6 +843,10 @@ class GameScreen(Menu):
                 self.fetch(tag)
             elif tag == "save":
                 self.save_game()
+            elif tag == "remove":
+                self.ask_remove()
+            elif tag == "delete":
+                app.push(Confirm(app, "DELETE the game script '%s' and ALL its shortcuts? Game data stays. Cannot be undone." % self.name[:-3], self.do_delete))
             elif tag == "cat":
                 app.toast = "Use left/right to change the category"
         elif a == "x" and tag in core.BLOCK_FIELDS:
@@ -843,6 +859,39 @@ class GameScreen(Menu):
             self.save_game()
         elif a == "back":
             app.stack.pop()
+
+    def ask_remove(self):
+        app, name = self.app, self.name
+        fw = core.find_forwarders(app.cfg, name)
+        if not fw:
+            app.toast = "No forwarder to remove"
+            return
+        hand = any(not ours for _c, _f, ours in fw)
+        msg = "Remove the forwarder of '%s'? The original game stays." % name[:-3]
+        if hand:
+            msg += " Your hand-made launcher is deleted too."
+        app.push(Confirm(app, msg, lambda: self.do_remove(hand)))
+
+    def do_remove(self, include_handmade):
+        app, name = self.app, self.name
+        n = core.remove_forwarder(app.cfg, name, app.say, include_handmade=include_handmade)
+        app.save()
+        app.toast = "%d forwarder(s) removed" % n
+        app.stack.pop()          # back to the list
+
+    def do_delete(self):
+        app, name = self.app, self.name
+        core.delete_game(app.cfg, name, app.say)
+        if name in app.games:
+            app.games.remove(name)
+        app.fetched.pop(name, None)
+        app.save()
+        app.toast = "Game deleted"
+        app.stack.pop()
+        for scr in app.stack:
+            if isinstance(scr, ListScreen):
+                scr.i = max(0, min(scr.i, len(app.games) - 1))
+                scr.top = min(scr.top, scr.i)
 
     def save_game(self):
         """Apply ONLY this game: shortcut + gamelist entry + image."""
@@ -907,6 +956,10 @@ class GameScreen(Menu):
                 rows.append(("Image", "< %s >" % dict(IMG_MODES).get(self.st.get("shot_mode", "auto"), "Auto"), FG))
             elif t == "save":
                 rows.append(("SAVE THIS GAME", "", ACC))
+            elif t == "remove":
+                rows.append(("REMOVE FORWARDER", "keeps the game", DIM))
+            elif t == "delete":
+                rows.append(("DELETE GAME", "script + shortcuts", (230, 90, 90)))
             else:
                 v, pinned = self.value(t)
                 rows.append(("%s <%s>" % (TITLES[t], SRC.get(self.src(t), self.src(t))), v or "-", ACC if pinned else FG))

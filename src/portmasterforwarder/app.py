@@ -207,6 +207,18 @@ class CategoriesDialog(tk.Toplevel):
         if unknown and not messagebox.askyesno("Unknown icon", "These icons do not exist in Art Book Next:\n\n" + ", ".join(unknown) +
                                                "\n\nThe category will have no logo. Continue?", parent=self):
             return
+        kept = {it["cat"]["folder"] for it in self.items if it["cat"]}
+        removed = [c for c in self.app.cfg["categories"] if c["folder"] not in kept]
+        wipe = False
+        if removed:
+            names = ", ".join("'%s'" % c["name"] for c in removed)
+            if not messagebox.askyesno("Remove categories", "Remove %s from the menu?\n\nThis deletes the menu entry and the launchers PortMasterForwarder created in them. "
+                                       "Your games in roms\\ports are NOT touched." % names, icon="warning", parent=self):
+                return
+            wipe = messagebox.askyesno("Also delete the game lists?", "Also delete the removed categories' game lists (gamelist.xml) and images?\n\n"
+                                       "Choose No to keep them on the card.", parent=self)
+            for c in removed:
+                core.remove_category(self.app.cfg, c["folder"], wipe=wipe, log=self.app.log)
         keep = {c["folder"] for c in cats}
         for st in self.app.cfg["games"].values():
             if st.get("cat") and st["cat"] not in keep:
@@ -664,6 +676,10 @@ class App(tk.Tk):
         self.lbl_game.pack(anchor="w")
         self.v_editor_status = tk.StringVar()
         ttk.Label(parent, textvariable=self.v_editor_status, foreground="#555", wraplength=560).pack(anchor="w", pady=(0, 6))
+        rm = ttk.Frame(parent)
+        rm.pack(anchor="w", pady=(0, 6))
+        ttk.Button(rm, text="Remove forwarder...", command=self.remove_forwarder_ui).pack(side="left")
+        ttk.Button(rm, text="Delete game...", command=self.delete_game_ui).pack(side="left", padx=6)
 
         pf = ttk.LabelFrame(parent, text="Presets (set the source of every block at once)", padding=6)
         pf.pack(fill="x", pady=3)
@@ -1378,6 +1394,42 @@ class App(tk.Tk):
                                          "2) On Knulli: Menu > Quit > Restart System.\n\n"
                                          "(See the 'View details' button for the full log.)")
         self.run_job(job, "Applying", finished)
+
+    def remove_forwarder_ui(self):
+        """Remove the launcher PortMasterForwarder created for the selected game. The original game is not touched."""
+        if not self.cur or not self.ready():
+            return
+        n = self.cur
+        forwarders = core.find_forwarders(self.cfg, n)
+        if not forwarders:
+            messagebox.showinfo("Nothing to remove", "This game has no forwarder in any category.")
+            return
+        handmade = [c["name"] for c, _f, ours in forwarders if not ours]
+        text = ("Remove the launcher PortMasterForwarder created for '%s' and its entry in the category game list?\n\n"
+                "The original game in roms\\ports is NOT touched." % n[:-3])
+        if handmade:
+            text += "\n\nA launcher you wrote by hand also exists in: %s. Delete it too?" % ", ".join(handmade)
+        if not messagebox.askyesno("Remove forwarder", text):
+            return
+        count = core.remove_forwarder(self.cfg, n, self.log, include_handmade=bool(handmade))
+        self.refresh_row(n)
+        self.load_editor(n)
+        self.save()
+        self.log("[%s] %d forwarder(s) removed. Restart the handheld's menu to see the change." % (n, count))
+
+    def delete_game_ui(self):
+        """Delete the game's script from roms/ports and every forwarder for it (this cannot be undone)."""
+        if not self.cur or not self.ready():
+            return
+        n = self.cur
+        if not messagebox.askyesno("Delete game", "DELETE the game script '%s' from roms\\ports and all of its forwarders and list entries?\n\n"
+                                   "The game's data folder is NOT deleted (uninstall it with PortMaster). This cannot be undone." % n,
+                                   icon="warning", default="no"):
+            return
+        core.delete_game(self.cfg, n, self.log)
+        self.cur = None
+        self.save()
+        self.reload_games()
 
     def undo(self):
         if not self.ready():

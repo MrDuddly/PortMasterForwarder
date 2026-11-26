@@ -78,6 +78,7 @@ The `<theme>` value selects the logo and artwork in Art Book Next. The picker of
 The list of valid keys is embedded in `core.THEME_KEYS`; PortMasterForwarder does not bundle any theme files.
 
 ## Undoing everything
+- Per game: **Remove forwarder** deletes only the launcher PortMasterForwarder created for it. **Delete game** deletes the game's script in `roms/ports` (never its data folder). Categories can be deleted from *Customize categories* (desktop) or *Edit categories* (gamepad).
 - **Undo everything...** deletes the launchers and `es_systems_*.cfg` files that PortMasterForwarder created (files made by hand are kept unless you confirm).
 - `gamelist.xml.bak` is the state of the file before PortMasterForwarder first changed it (only created if the file already existed).
 - Games in `roms/ports`, PortMaster and the original systems are never modified. Images and gamelists are left in place by *Undo*.

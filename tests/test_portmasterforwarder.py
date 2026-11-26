@@ -937,7 +937,8 @@ class GamepadEditionTests(Base):
 
     def test_release_workflow_publishes_both_editions(self):
         wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        for needle in ("windows-latest", "scripts/build_release.sh", "PortMasterForwarder.exe", "-knulli.zip"):
+        for needle in ("windows-latest", "scripts/build_release.sh", "PortMasterForwarder.exe", "-knulli.zip",
+                       '"v*"', "[0-9]*.[0-9]*.[0-9]*", "does not match __version__", "refs/tags/"):
             self.assertIn(needle, wf)
 
 
@@ -974,6 +975,91 @@ class CategoryEditTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RemovalTests(Base):
+    def forwarder(self, name="Celeste.sh", cat="portpc"):
+        self.port(name)
+        pic = self.tmp / "pic.png"
+        pic.write_bytes(png_bytes(800, 450))
+        self.game(name, cat, steam_checked=True, meta_mode="keep", shot_mode="local", shot_local=str(pic), manual={"developer": "Dev"})
+        core.apply_game(self.cfg, name, self.log)
+        return self.share / "roms" / cat
+
+    def test_remove_forwarder_keeps_the_original_game(self):
+        d = self.forwarder()
+        self.assertTrue((d / "Celeste.sh").exists())
+        self.assertTrue(any((d / "images").iterdir()))
+        self.assertEqual(core.remove_forwarder(self.cfg, "Celeste.sh", self.log), 1)
+        self.assertFalse((d / "Celeste.sh").exists())
+        self.assertIsNone(self.entry("portpc", "Celeste.sh"))
+        self.assertEqual(list((d / "images").iterdir()), [])                       # the screenshot this tool saved is gone
+        self.assertTrue((self.share / "roms" / "ports" / "Celeste.sh").exists())   # the original is untouched
+        self.assertEqual(core.game_state(self.cfg, "Celeste.sh")["cat"], "")
+
+    def test_hand_made_launcher_needs_explicit_permission(self):
+        d = self.share / "roms" / "portpc"
+        d.mkdir(parents=True)
+        mine = d / "Wind Waker.sh"
+        mine.write_text('#!/bin/bash\nTARGET="/userdata/roms/ports/Wind Waker.sh"\nexec bash "$TARGET"\n')
+        self.port("Wind Waker.sh")
+        self.assertEqual([ours for _c, _f, ours in core.find_forwarders(self.cfg, "Wind Waker.sh")], [False])
+        self.assertEqual(core.remove_forwarder(self.cfg, "Wind Waker.sh", self.log), 0)
+        self.assertTrue(mine.exists())
+        self.assertEqual(core.remove_forwarder(self.cfg, "Wind Waker.sh", self.log, include_handmade=True), 1)
+        self.assertFalse(mine.exists())
+
+    def test_delete_game_removes_script_and_forwarders_but_not_data(self):
+        d = self.forwarder()
+        data = self.share / "roms" / "ports" / "celeste"
+        data.mkdir()
+        (data / "data.win").write_bytes(b"x")
+        self.assertTrue(core.delete_game(self.cfg, "Celeste.sh", self.log))
+        self.assertFalse((self.share / "roms" / "ports" / "Celeste.sh").exists())
+        self.assertFalse((d / "Celeste.sh").exists())
+        self.assertTrue((data / "data.win").exists())                                # game files are never deleted
+        self.assertNotIn("Celeste.sh", self.cfg["games"])
+        for bad in ("../x.sh", "a/b.sh", "a\\b.sh", "", ".."):
+            with self.assertRaises(ValueError):
+                core.delete_game(self.cfg, bad, self.log)
+
+    def test_remove_category_keeps_games_and_lists_by_default(self):
+        d = self.forwarder("Celeste.sh", "portwii")
+        core.install_systems(self.cfg, False, self.log)
+        cfgfile = core.system_cfg_path(self.cfg, core.cat_by_folder(self.cfg, "portwii"))
+        self.assertTrue(cfgfile.exists())
+        core.remove_category(self.cfg, "portwii", log=self.log)
+        self.assertFalse(cfgfile.exists())
+        self.assertFalse((d / "Celeste.sh").exists())
+        self.assertTrue((d / "gamelist.xml").exists())                               # kept unless wipe=True
+        self.assertTrue((self.share / "roms" / "ports" / "Celeste.sh").exists())
+        self.assertNotIn("portwii", [c["folder"] for c in self.cfg["categories"]])
+        self.assertEqual(core.game_state(self.cfg, "Celeste.sh")["cat"], "")
+        self.assertIn("portwii", self.cfg["ignored_folders"])
+        self.assertNotIn("portwii", core.discover_folders(self.cfg, set(core.list_games(self.cfg))))   # not discovered again
+        core.add_category(self.cfg, "Wii", "wii")                                      # creating it again clears the memory
+        self.assertNotIn("portwii", self.cfg["ignored_folders"])
+
+    def test_remove_category_with_wipe_and_foreign_files(self):
+        d = self.forwarder("Celeste.sh", "portwii")
+        (d / "notes.txt").write_text("mine")
+        core.remove_category(self.cfg, "portwii", wipe=True, log=self.log)
+        self.assertFalse((d / "gamelist.xml").exists())
+        self.assertFalse((d / "images").exists())
+        self.assertTrue((d / "notes.txt").exists())                                  # folder kept: it still has your file
+        d2 = self.forwarder("Cuphead.sh", "portps2")
+        core.remove_category(self.cfg, "portps2", wipe=True, log=self.log)
+        self.assertFalse(d2.exists())                                                # empty folder removed
+        with self.assertRaises(ValueError):
+            core.remove_category(self.cfg, "nope", log=self.log)
+
+    def test_foreign_system_file_survives_category_removal(self):
+        self.forwarder("Celeste.sh", "portwii")
+        cfgdir = self.share / "system" / "configs" / "emulationstation"
+        mine = cfgdir / "es_systems_portwii.cfg"
+        mine.write_text("<systemList><!-- hand written --></systemList>")
+        core.remove_category(self.cfg, "portwii", log=self.log)
+        self.assertTrue(mine.exists())
 
 
 # ---------------------------------------------------------------- GUI smoke (fake tkinter, runs anywhere)
@@ -1154,6 +1240,22 @@ class GuiSmokeTests(Base):
             self.assertIn(e["genre"], pm.GENRES)
             self.assertEqual(app.state("Celeste.sh")["manual"], {})
             self.assertTrue((self.share / "roms" / app.cfg["categories"][-1]["folder"] / "Super Mario Galaxy.sh").exists())
+            # remove the forwarder of one game, delete another game, remove a category from the dialog
+            app.select_game("Celeste.sh")
+            app.remove_forwarder_ui()
+            self.assertFalse((self.share / "roms" / "portpc" / "Celeste.sh").exists())
+            self.assertTrue((self.share / "roms" / "ports" / "Celeste.sh").exists())
+            self.assertEqual(app.state("Celeste.sh")["cat"], "")
+            app.select_game("Super Mario Galaxy.sh")
+            app.delete_game_ui()
+            self.assertFalse((self.share / "roms" / "ports" / "Super Mario Galaxy.sh").exists())
+            self.assertNotIn("Super Mario Galaxy.sh", app.names)
+            last = app.cfg["categories"][-1]["folder"]
+            dlg = g.CategoriesDialog(app)
+            dlg.remove(len(dlg.items) - 1)
+            dlg.save()
+            self.assertNotIn(last, [c["folder"] for c in app.cfg["categories"]])
+            self.assertFalse((self.share / "roms" / last).exists())
             g.OptionsDialog(app).save()
             g.CategoriesDialog(app).save()
 

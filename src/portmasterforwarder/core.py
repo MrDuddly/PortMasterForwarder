@@ -112,6 +112,7 @@ DEFAULT_CONFIG = {
     "ai_enabled": False,     # optional AI evaluation (Anthropic API key required)
     "anthropic_key": "",
     "ai_model": pm.AI_DEFAULT_MODEL,
+    "ignored_folders": [],   # category folders you removed: they are not discovered again
     "presets": {},           # your own presets: {"My preset": {"rating": "steam", ...}}
     "categories": DEFAULT_CATEGORIES,
     "games": {},
@@ -365,7 +366,7 @@ def discover_folders(cfg, names):
     roms, added, known = get_path(cfg, "roms_dir"), [], {c["folder"] for c in cfg["categories"]}
     if not roms or not roms.is_dir():
         return added
-    skip = {"ports", "tools", "ports_scripts"} | set(core_skip(cfg))
+    skip = {"ports", "tools", "ports_scripts"} | set(core_skip(cfg)) | set(cfg.get("ignored_folders", []))
     for d in sorted(roms.iterdir()):
         if not d.is_dir() or d.name in known or d.name in skip or d.name.startswith(".") or not FOLDER_RE.match(d.name):
             continue
@@ -1054,6 +1055,8 @@ def add_category(cfg, name, theme="ports"):
     cat = {"folder": folder, "name": name, "manufacturer": "Various", "release": "2000",
            "platform": platform_for_theme(theme), "theme": theme}
     cfg["categories"].append(cat)
+    if folder in cfg.get("ignored_folders", []):
+        cfg["ignored_folders"].remove(folder)
     return cat
 
 
@@ -1516,3 +1519,115 @@ def remove_systems(cfg, remove_foreign=False, log=print):
             log("Removed: %s" % p.name)
         else:
             log("Kept (not created by this app): %s" % p.name)
+
+
+# ----------------------------------------------------------------------------
+# REMOVING THINGS (forwarders, games, categories)
+# ----------------------------------------------------------------------------
+def _read(path):
+    return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def find_forwarders(cfg, nome):
+    """[(category, launcher_path, created_by_this_tool)] for every category folder that has a launcher with this name."""
+    out = []
+    if get_path(cfg, "roms_dir") is None:
+        return out
+    for cat in cfg["categories"]:
+        f = cat_dir(cfg, cat) / nome
+        if f.is_file():
+            out.append((cat, f, is_ours(_read(f))))
+    return out
+
+
+def remove_forwarder(cfg, nome, log=print, include_handmade=False):
+    """Remove the launcher this tool created for a game (and its entry/image in the category game list).
+    The ORIGINAL script in roms/ports is never touched. Hand-made launchers are kept unless include_handmade=True.
+    Returns the number of launchers removed."""
+    removed = 0
+    for cat, f, ours in find_forwarders(cfg, nome):
+        m = TARGET_RE.search(_read(f))
+        if not (ours or (include_handmade and m and m.group(1) == nome)):
+            log("[%s] kept: the launcher in %s was not created by PortMasterForwarder" % (nome, cat["name"]))
+            continue
+        cdir = f.parent
+        base = nome[:-3] if nome.lower().endswith(".sh") else nome
+        gl = cdir / "gamelist.xml"
+        if gl.exists():
+            try:
+                game = find_game(ET.parse(gl).getroot(), "./" + nome)
+                img = game.find("image") if game is not None else None
+                if img is not None and (img.text or "").strip():
+                    p = cdir / img.text.strip()
+                    if p.parent == cdir / cfg["images_subdir"] and p.name.startswith(base + "-image") and p.exists():
+                        p.unlink()          # only screenshots this tool saved ("<game>-image.*")
+            except (OSError, ET.ParseError):
+                pass
+            remove_from_gamelist(gl, "./" + nome)
+        f.unlink()
+        removed += 1
+        log("[%s] launcher removed from %s" % (nome, cat["name"]))
+    st = game_state(cfg, nome)
+    st["cat"] = ""
+    cfg["games"][nome] = st
+    return removed
+
+
+def delete_game(cfg, nome, log=print):
+    """Delete the game's launcher script from roms/ports plus every forwarder and category entry for it.
+    The game's data folder is NOT deleted (uninstall it with PortMaster). Returns True when the script is gone."""
+    if not nome or "/" in nome or "\\" in nome or nome in (".", ".."):
+        raise ValueError("Not a valid game name: %r" % nome)
+    ports = get_path(cfg, "ports_dir")
+    if ports is None:
+        raise ValueError("The games folder is not set")
+    remove_forwarder(cfg, nome, log, include_handmade=True)
+    f = ports / nome
+    if f.is_file():
+        f.unlink()
+        remove_from_gamelist(ports / "gamelist.xml", "./" + nome)
+        log("[%s] game script deleted from %s (its data folder was not touched)" % (nome, ports.name))
+    cfg["games"].pop(nome, None)
+    return not f.exists()
+
+
+def remove_category(cfg, folder, wipe=False, remove_foreign_cfg=False, log=print):
+    """Remove a category: its menu system file, the launchers this tool created in it, and the entry in the settings.
+    Your games in roms/ports are never touched. wipe=True also deletes the category's gamelist, images and (when empty) its folder.
+    The folder is remembered as removed so it is not discovered again. Returns {'launchers': n}."""
+    cat = cat_by_folder(cfg, folder)
+    if cat is None:
+        raise ValueError("Unknown category: %s" % folder)
+    n = 0
+    if get_path(cfg, "roms_dir") is not None:
+        d = cat_dir(cfg, cat)
+        if d.is_dir():
+            for f in sorted(d.glob("*.sh")):
+                txt = _read(f)
+                if is_ours(txt) or (wipe and TARGET_RE.search(txt)):
+                    f.unlink()
+                    n += 1
+            if wipe:
+                for name in ("gamelist.xml", "gamelist.xml.bak"):
+                    (d / name).unlink(missing_ok=True)
+                shutil.rmtree(d / cfg["images_subdir"], ignore_errors=True)
+                try:
+                    d.rmdir()
+                except OSError:
+                    log("Folder %s kept (it still has other files)" % d.name)
+        if get_path(cfg, "es_cfg_dir") is not None:
+            p = system_cfg_path(cfg, cat)
+            if p.exists():
+                if is_ours_xml(_read(p)) or remove_foreign_cfg:
+                    p.unlink()
+                else:
+                    log("Kept %s (not created by this tool)" % p.name)
+    for st in cfg["games"].values():
+        if st.get("cat") == folder:
+            st["cat"] = ""
+    cfg["categories"] = [c for c in cfg["categories"] if c["folder"] != folder]
+    ign = cfg.setdefault("ignored_folders", [])
+    if folder not in ign:
+        ign.append(folder)
+    log("Category '%s' removed (%d launcher(s) deleted)" % (cat["name"], n))
+    return {"launchers": n}

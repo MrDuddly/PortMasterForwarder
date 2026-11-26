@@ -34,5 +34,45 @@ class NewCategoryFlow(unittest.TestCase):
         self.assertEqual(len(a.stack), 1)
 
 
+@unittest.skipIf(g is None, "pygame not installed")
+class RemoveFlows(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "roms" / "ports").mkdir(parents=True)
+        (self.tmp / "roms" / "ports" / "Celeste.sh").write_text("#!/bin/bash\n")
+        cfg = core.load_config("/nonexistent/c.json")
+        cfg["share"] = str(self.tmp)
+        cfg["games"]["Celeste.sh"] = {"cat": "portpc", "steam_checked": True, "shot_mode": "none", "meta_mode": "keep"}
+        core.apply_game(cfg, "Celeste.sh", lambda m: None)
+
+        class App:
+            stack, toast, games, fetched = [], "", ["Celeste.sh"], {}
+            def save(s): pass
+            def say(s, m): pass
+        self.app = App()
+        self.app.cfg = cfg
+        self.ls = g.ListScreen.__new__(g.ListScreen)
+        self.ls.app, self.ls.i, self.ls.top = self.app, 0, 0
+        self.gs = g.GameScreen.__new__(g.GameScreen)
+        self.gs.app, self.gs.name = self.app, "Celeste.sh"
+        self.app.stack = [self.ls, self.gs]
+
+    def test_game_screen_has_remove_and_delete_rows(self):
+        self.assertEqual(g.GameScreen.row_tags(self.gs)[-2:], ["remove", "delete"])
+
+    def test_remove_forwarder_keeps_the_game_and_returns_to_the_list(self):
+        self.gs.do_remove(False)
+        self.assertFalse((self.tmp / "roms" / "portpc" / "Celeste.sh").exists())
+        self.assertTrue((self.tmp / "roms" / "ports" / "Celeste.sh").exists())
+        self.assertEqual(self.app.stack, [self.ls])
+
+    def test_delete_game_removes_everything_and_clamps_the_list(self):
+        self.gs.do_delete()
+        self.assertFalse((self.tmp / "roms" / "ports" / "Celeste.sh").exists())
+        self.assertEqual(self.app.games, [])
+        self.assertEqual((self.app.stack, self.ls.i), ([self.ls], 0))
+
+
 if __name__ == "__main__":
     unittest.main()

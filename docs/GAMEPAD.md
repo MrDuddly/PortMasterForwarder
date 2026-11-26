@@ -24,6 +24,12 @@ Python 3 with **pygame** is needed on the device. Knulli ships it; otherwise the
 **START > Edit categories** renames a category and changes its icon (the folder never changes, so shortcuts keep working). **START** on a game screen saves
 just that game and *rewrites* its metadata with what you typed or fetched; the global **APPLY** only fills gaps. The left stick also navigates.
 
+## Removing things
+- **Game screen > REMOVE FORWARDER** deletes only the shortcut PortMasterForwarder created for that game (and its list entry and screenshot). The game stays.
+- **Game screen > DELETE GAME** deletes the game's script from `roms/ports` and all its shortcuts. The game's data folder is **not** deleted (uninstall it with PortMaster). Asks first; cannot be undone.
+- **START > Edit categories**, then **Y** removes the selected category (menu entry + our shortcuts; your game lists and images stay) and **START** also deletes its game list and images.
+  A removed folder is not discovered again unless you create the category again. Your own files and hand-made launchers are never deleted without asking.
+
 ## Quick start
 1. Pick a category for each game with Left/Right (or **Y** to fill all empty ones).
 2. Press **A** on a game to fetch or type metadata block by block.

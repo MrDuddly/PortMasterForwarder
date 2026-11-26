@@ -1,18 +1,29 @@
 # Releasing
 
-1. Update `__version__` in `src/portmasterforwarder/__init__.py` and add a section for it in `CHANGELOG.md` (a test checks that both agree).
+The Release workflow runs when you push a version tag (`1.0.4` or `v1.0.4`). It checks that the tag equals `__version__`, runs the tests, builds `PortMasterForwarder.exe`
+on Windows and the Knulli zip on Ubuntu, and publishes both (with SHA-256 files) on the GitHub release page.
+
+## Publishing an update (example: 1.0.4)
+1. Make sure `__version__` in `src/portmasterforwarder/__init__.py` and the top section of `CHANGELOG.md` say the new version (a test checks that they agree).
 2. Run `python -m unittest discover -s tests` and `ruff check src tests`.
-3. Commit, then tag and push:
+3. Commit and push to `main`:
    ```bash
-   git tag v1.2.0
-   git push origin main --tags
+   git add -A && git commit -m "Release 1.0.4" && git push origin main
    ```
-4. The **Release** workflow builds `PortMasterForwarder.exe`, runs `--self-test`, and publishes the executable plus its SHA-256 checksum on the GitHub release page.
-5. Open the release, check the generated notes, and download the exe once on a clean Windows machine before announcing it.
+4. Tag and push the tag (this starts the workflow):
+   ```bash
+   git tag -a 1.0.4 -m "PortMasterForwarder 1.0.4" && git push origin 1.0.4
+   ```
+5. Watch *Actions > Release*. When it finishes, open *Releases*: the assets are `PortMasterForwarder.exe`, `PortMasterForwarder.exe.sha256`,
+   `PortMasterForwarder-1.0.4-knulli.zip` and its `.sha256`. Edit the notes if you want.
+6. Download the exe once on a clean Windows machine and the Knulli zip on a handheld before announcing it.
+
+## If something fails
+- Fix the problem, then move the tag: `git tag -d 1.0.4 && git push origin :refs/tags/1.0.4`, commit the fix and repeat step 4.
+- Manual fallback: build on Windows with `packaging\build_exe.bat` and `bash scripts/build_release.sh`, then attach the files to the release by hand.
 
 ## First-time repository setup
-
-- Create the repository, push the code, and set the description and topics (`knulli`, `emulationstation`, `portmaster`, `retro-handheld`).
-- Add the CI badge to `README.md` if you like: `https://github.com/<user>/<repo>/actions/workflows/ci.yml/badge.svg`.
+- Set the repository description and topics (`knulli`, `emulationstation`, `portmaster`, `retro-handheld`).
+- Add the CI badge if you like: `https://github.com/<user>/<repo>/actions/workflows/ci.yml/badge.svg`.
 - Enable *Private vulnerability reporting* (Settings > Code security) so that [SECURITY.md](../SECURITY.md) works.
 - Keep the *Tested on Knulli only* notice until other platforms are verified by someone with the hardware.

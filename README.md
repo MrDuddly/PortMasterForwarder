@@ -56,6 +56,7 @@ the gamepad controls are in [docs/GAMEPAD.md](docs/GAMEPAD.md).
   source (Steam, Wikipedia, RAWG, Google, AI, or your own value), a *Fetch* button and a preview of the result.
 - **Presets** (Balanced, Steam, Wikipedia, RAWG, Google, AI evaluation, Keep current) and your own saved presets.
 - **Consistent metadata:** exactly one genre from a fixed list of 15, gameplay-only descriptions in English, and a balanced rating (0-10 stored as 0.00-1.00).
+- **Remove what you no longer want:** *Remove forwarder* (the game stays), *Delete game* and *delete categories* - always asked first, never touching your game data folders.
 - **Safe by design:** existing metadata is never silently overwritten, `gamelist.xml` is backed up, hand-made launchers are never touched, everything can be undone.
 - **SD card detection**, game discovery, bulk category assignment, image management (Steam/RAWG thumbnails or your own files).
 - **One shortcut per Minecraft (MCPE Launcher) version:** each version found in `roms/ports/mcpe_launcher/versions/` becomes its own entry that opens the game directly (needs the adapted launcher in [extras](extras/McpeLauncher.sh); see [docs/KNULLI.md](docs/KNULLI.md)). Can be switched off in *Options*.
@@ -81,7 +82,7 @@ the gamepad controls are in [docs/GAMEPAD.md](docs/GAMEPAD.md).
 ### Run from source
 
 ```bash
-git clone https://github.com/MrDuddly/PortMasterForwarder
+git clone <repository-url>
 cd PortMasterForwarder
 python -m pip install -r requirements.txt
 PYTHONPATH=src python -m portmasterforwarder        # Windows: run_from_source.bat
