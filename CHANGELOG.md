@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [1.0.4]
+## [1.3.1]
 ### Added
 - **Gamepad edition**: a pygame interface that runs on the handheld from `roms/tools` and is driven by the console buttons (on-screen keyboard, categories, presets,
   per-block sources, fetch / pin / clear, save a single game). Built as `PortMasterForwarder-<version>-knulli.zip` (`scripts/build_release.sh`).
