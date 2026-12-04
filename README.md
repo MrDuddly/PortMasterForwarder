@@ -10,18 +10,18 @@
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-blue">
   <img alt="Windows" src="https://img.shields.io/badge/edition-Windows-0078d4">
   <img alt="Knulli gamepad" src="https://img.shields.io/badge/edition-Knulli%20gamepad-orange">
-  <img alt="Tested on Knulli only" src="https://img.shields.io/badge/tested%20on-Knulli%20only-orange">
+  <img alt="DarkOS" src="https://img.shields.io/badge/edition-DarkOS-purple">
+  <img alt="Compatibility varies by firmware" src="https://img.shields.io/badge/compatibility-firmware%20dependent-yellow">
   <img alt="Not affiliated with PortMaster" src="https://img.shields.io/badge/not%20affiliated%20with-PortMaster-lightgrey">
 </p>
 
-> ## ⚠️ Compatibility notice - tested on Knulli only
-> PortMasterForwarder was **developed and tested only on Knulli** (Anbernic RG35XX H).
-> It has **not been tested** on other firmware (Batocera, ROCKNIX, muOS, ...) or on other devices.
-> It may work on other EmulationStation-based systems, but nothing is guaranteed there - please use it at your own risk and
-> **back up your SD card first**. If you try it elsewhere, a [compatibility report](.github/ISSUE_TEMPLATE/compatibility_report.md) is very welcome.
+> ## Compatibility notice
+> PortMasterForwarder provides editions for **Windows, Knulli and DarkOS**. The Knulli edition was developed and tested on an Anbernic RG35XX H.
+> Compatibility may vary between firmware distributions and devices. Other systems (including Batocera, ROCKNIX and muOS) have not been verified.
+> Please use it at your own risk and **back up your SD card first**. If you test it on another device or firmware, a [compatibility report](.github/ISSUE_TEMPLATE/compatibility_report.md) is very welcome.
 > Details: [docs/KNULLI.md](docs/KNULLI.md).
 
-> ## ℹ️ Independent project - not affiliated with PortMaster
+> ## Independent project - not affiliated with PortMaster
 > **PortMasterForwarder is an independent, unofficial community project.** It is **not affiliated with, endorsed by, sponsored by or connected to the
 > PortMaster project or its developers in any way.** The name only describes what the tool helps with: organizing games that are installed through
 > PortMaster. It does not contain PortMaster code, does not modify PortMaster, and the PortMaster team is **not** responsible for it - please do not ask
@@ -36,14 +36,15 @@ It does **not** install emulators and does **not** make games run on hardware th
 
 <p align="center"><img src="docs/images/screenshot-desktop.png" alt="PortMasterForwarder: game list, metadata blocks and live preview" width="900"></p>
 
-## Two editions, one core
+## Three editions, one project
 
 | Edition | Where it runs | How to get it |
 |---|---|---|
 | **Gamepad edition** | **On the handheld**, from *Tools*, controlled with the console buttons (pygame) | `PortMasterForwarder-<version>-knulli.zip` - copy its `roms` folder to the SHARE partition ([guide](docs/GAMEPAD.md), [pt-BR](README.pt-BR.md)) |
 | **Windows edition** | On your PC with the SD card inserted (tkinter, window with live preview) | `PortMasterForwarder.exe` from the [Releases](../../releases) page |
+| **DarkOS edition** | On handheld devices running DarkOS | `PortMasterForwarder-1.3.1-darkosre-darkos (1)` from the [Releases](../../releases) page |
 
-Both editions use the same rules and the same files on the card, so you can switch between them. The rest of this page describes the Windows edition;
+The Windows and Knulli editions use the same rules and the same files on the card, so you can switch between them. The DarkOS edition is provided as an additional option for DarkOS users. The rest of this page describes the Windows edition;
 the gamepad controls are in [docs/GAMEPAD.md](docs/GAMEPAD.md).
 
 <p align="center"><img src="docs/images/screenshot-gamepad.png" alt="Gamepad edition" width="420"></p>
@@ -56,15 +57,25 @@ the gamepad controls are in [docs/GAMEPAD.md](docs/GAMEPAD.md).
   source (Steam, Wikipedia, RAWG, Google, AI, or your own value), a *Fetch* button and a preview of the result.
 - **Presets** (Balanced, Steam, Wikipedia, RAWG, Google, AI evaluation, Keep current) and your own saved presets.
 - **Consistent metadata:** exactly one genre from a fixed list of 15, gameplay-only descriptions in English, and a balanced rating (0-10 stored as 0.00-1.00).
-- **Remove what you no longer want:** *Remove forwarder* (the game stays), *Delete game* and *delete categories* - always asked first, never touching your game data folders.
+- **Remove what you no longer want:** *Remove forwarder* (the game stays), *Delete game* and *remove custom categories* - always asked first, never touching your game data folders.
 - **Safe by design:** existing metadata is never silently overwritten, `gamelist.xml` is backed up, hand-made launchers are never touched, everything can be undone.
 - **SD card detection**, game discovery, bulk category assignment, image management (Steam/RAWG thumbnails or your own files).
 - **One shortcut per Minecraft (MCPE Launcher) version:** each version found in `roms/ports/mcpe_launcher/versions/` becomes its own entry that opens the game directly (needs the adapted launcher in [extras](extras/McpeLauncher.sh); see [docs/KNULLI.md](docs/KNULLI.md)). Can be switched off in *Options*.
 - **Open source (MIT)**, no telemetry, no account.
 
-## Download (Windows)
+## Downloads
 
-1. Go to the [**Releases**](../../releases) page and download `PortMasterForwarder.exe`.
+Visit the [**Releases**](../../releases) page and download the edition for your platform:
+
+- **Windows:** `PortMasterForwarder.exe`
+- **Knulli:** `PortMasterForwarder-1.0.4-knulli.zip`
+- **DarkOS:** `PortMasterForwarder-1.3.1-darkosre-darkos (1)`
+
+SHA-256 checksum files are provided for download verification.
+
+### Windows installation
+
+1. Download `PortMasterForwarder.exe` from the [Releases](../../releases) page.
 2. (Optional) verify it against `PortMasterForwarder.exe.sha256` (`certutil -hashfile PortMasterForwarder.exe SHA256`).
 3. Double-click it. No installation and no Python needed.
 
@@ -77,7 +88,7 @@ the gamepad controls are in [docs/GAMEPAD.md](docs/GAMEPAD.md).
 1. Put the SD card in your PC and start PortMasterForwarder. The card (the folder that contains `roms` and `system`) is detected automatically; otherwise click *Browse...*
 2. **Step 2:** choose a category for each game in the list. *"Put all games without a category in..."* does it in one click. Choose **+ New category...** to create one.
 3. Click a game to edit its metadata **next to the list**: fetch blocks one by one, type your own values, or apply a preset. The preview on the right shows the result.
-4. **Step 3:** click **APPLY**, eject the card and restart Knulli (*Menu > Quit > Restart System*).
+4. Click **APPLY**, eject the card and restart your device.
 
 ### Run from source
 
@@ -132,7 +143,7 @@ Third-party content (Wikipedia text is CC BY-SA, game descriptions belong to the
 
 ## Known limitations
 
-- **Tested on Knulli only** (see the notice above).
+- The Knulli edition was tested on an Anbernic RG35XX H. Compatibility with other firmware and devices may vary; see the notice above.
 - Network integrations were developed against documented APIs and simulated responses; real services can change.
 - Wikipedia lookups can pick the wrong article for very generic titles (use *Fetch* and check the preview).
 - Games not on Steam get no automatic image unless a RAWG key is set (or you pick an image from your computer).
@@ -151,7 +162,7 @@ Third-party content (Wikipedia text is CC BY-SA, game descriptions belong to the
 
 PortMasterForwarder is free software provided **"as is"**, without warranty (see [LICENSE](LICENSE)). It is an **independent project and has nothing to do with the
 PortMaster project** (see the notice at the top). It is also **not affiliated with or endorsed by**
-Knulli, Batocera, Anbernic, Valve (Steam), Nintendo, Sony, Wikimedia, RAWG, Google or Anthropic. All product and company names are
+Knulli, DarkOS, Batocera, Anbernic, Valve (Steam), Nintendo, Sony, Wikimedia, RAWG, Google or Anthropic. All product and company names are
 trademarks of their respective owners and are used only to describe compatibility. PortMasterForwarder does not distribute games, ROMs or copyrighted game files.
 
 ## License
