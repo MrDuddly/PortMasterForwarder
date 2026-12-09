@@ -47,7 +47,7 @@ a = Analysis(                                              # noqa: F821
     [str(ROOT / "packaging" / "launcher.py")],
     pathex=[str(SRC)],
     binaries=[],
-    datas=[(str(ASSETS), "portmasterforwarder/assets")],
+    datas=[(str(ASSETS), "portmasterforwarder/assets"), (str(ASSETS.parent / "locales"), "portmasterforwarder/locales")],
     hiddenimports=["PIL._tkinter_finder"],
     hookspath=[],
     runtime_hooks=[],

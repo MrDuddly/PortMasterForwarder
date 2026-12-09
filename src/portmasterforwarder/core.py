@@ -4,13 +4,15 @@ portmasterforwarder.core - PortMasterForwarder application logic (no GUI; easy t
 Everything that touches the SD card goes through here: shortcuts (.sh), gamelist.xml,
 screenshots, metadata sources and es_systems_*.cfg files.
 Metadata quality rules (genres, gameplay descriptions, ratings) live in portmasterforwarder/meta.py.
-Platform specifics (Knulli today) live in PROFILES so other emulation systems can be added.
+Platform specifics (Knulli = default, and the ArkOS family: dArkOS / dArkOS RE) live in PROFILES; detect_profile() picks one automatically.
 """
+import difflib
 import io
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import urllib.parse
 import urllib.request
@@ -32,7 +34,8 @@ APP_NAME = "PortMasterForwarder"
 VERSION = __version__
 TAGLINE = "Your games. Properly organized."
 TESTED_ON = "Knulli (Anbernic RG35XX H)"
-COMPAT_NOTICE = "Developed and tested on Knulli only. Other firmware and devices are untested."
+COMPAT_NOTICE = ("Developed and tested on Knulli only. dArkOS / dArkOS RE support was adapted from a community build and "
+                 "checked against a device diagnostic - experimental. Other firmware and devices are untested.")
 LICENSE_NAME = "MIT License"
 INDEPENDENCE_SHORT = "Independent, unofficial project - not affiliated with PortMaster."
 INDEPENDENCE_NOTICE = ("PortMasterForwarder is an independent, unofficial community project. It is not affiliated with, endorsed by, "
@@ -63,6 +66,16 @@ PROFILES = {
         "es_command": "emulatorlauncher %CONTROLLERSCONFIG% -system ports -rom %ROM% -gameinfoxml %GAMEINFOXML% -systemname %SYSTEMNAME%",
         "system_cfg": "es_systems_{folder}.cfg",
     },
+    "arkos": {
+        "name": "dArkOS / dArkOS RE (ArkOS family)",
+        "autodetect": True,                 # on the handheld, ports/roms folders are read from es_systems.cfg (/roms or /roms2)
+        "device_roms": None,                # the handheld sees the same path as this program (no remapping)
+        "rel": {"ports_dir": "ports", "roms_dir": "", "es_cfg_dir": ""},
+        "es_mode": "single",                # ONE es_systems.cfg; our systems live between PMF BEGIN/END comments
+        "es_file": "/etc/emulationstation/es_systems.cfg",
+        "es_command": "sudo perfmax %GOVERNOR% %ROM%; nice -n -19 %ROM%; sudo perfnorm",
+        "system_cfg": "",
+    },
 }
 
 
@@ -75,8 +88,39 @@ def is_ours_xml(text):
     return XML_MARK in text or any(m in text for m in LEGACY_XML_MARKS)
 
 
+def detect_profile(cfg=None):
+    """Pick the platform profile: Knulli (default) or arkos (dArkOS / dArkOS RE).
+    Order: running on the handheld (/userdata/roms = Knulli, /etc/emulationstation/es_systems.cfg = ArkOS family),
+    then the SD card layout the desktop edition was pointed at (<share>/roms/ports = Knulli, <share>/ports = ArkOS family)."""
+    if os.path.isdir("/userdata/roms"):
+        return "knulli"
+    if not sys.platform.startswith("win") and os.path.isfile(PROFILES["arkos"]["es_file"]):
+        return "arkos"
+    share = (cfg or {}).get("share")
+    if share:
+        try:
+            if (Path(share) / "roms" / "ports").is_dir():
+                return "knulli"
+            if (Path(share) / "ports").is_dir():
+                return "arkos"
+        except OSError:
+            pass
+    return "knulli"
+
+
+def profile_key(cfg):
+    """'knulli' or 'arkos'. cfg['profile'] may force one; anything else (default 'auto') is detected."""
+    p = cfg.get("profile", "auto")
+    return p if p in PROFILES else detect_profile(cfg)
+
+
 def profile(cfg):
-    return PROFILES.get(cfg.get("profile", "knulli"), PROFILES["knulli"])
+    return PROFILES[profile_key(cfg)]
+
+
+def is_single(cfg):
+    """True when the menu systems live inside ONE es_systems.cfg (ArkOS family)."""
+    return profile(cfg).get("es_mode") == "single"
 
 
 # ----------------------------------------------------------------------------
@@ -101,10 +145,12 @@ DEFAULT_CONFIG = {
     "images_subdir": "images",
     "screenshot_max_width": 640,
     "steam_lang": "english",   # kept for compatibility; metadata is always English
-    "profile": "knulli",
+    "profile": "auto",    # auto | knulli | arkos (dArkOS / dArkOS RE)
     "ignore": ["PortMaster.sh"],
     "mcpe_versions": True,   # one shortcut per version installed in mcpe_launcher/versions
     "meta_global": "fill",   # fill = complete only what is missing | replace = replace everything
+    "import_ports": True,    # fill mode: reuse metadata/images already listed in <ports>/gamelist.xml before searching the internet
+    "language": "en",        # menu language: en | pt-BR (takes effect after a restart)
     "sources": {"steam": True, "wikipedia": True, "rawg": False, "google": False},
     "rawg_key": "",          # free key from rawg.io/apidocs
     "google_key": "",        # Google Programmable Search (key + engine id)
@@ -267,9 +313,51 @@ def get_path(cfg, key):
     """Path chosen by the user or, when empty, derived from the SHARE folder."""
     if cfg.get(key):
         return Path(cfg[key])
+    if profile(cfg).get("autodetect"):
+        found = detect_paths(cfg).get(key)
+        if found is not None:
+            return found
     if cfg.get("share"):
         return Path(cfg["share"]) / profile(cfg)["rel"][key]
     return None
+
+
+_DETECTED = {}
+
+
+def es_systems_text(cfg):
+    try:
+        return Path(profile(cfg)["es_file"]).read_text(encoding="utf-8", errors="ignore")
+    except (OSError, KeyError):
+        return ""
+
+
+def detect_paths(cfg):
+    """ArkOS: the ports folder is whatever es_systems.cfg says (/roms2/ports/ with a second SD card, /roms/ports/ otherwise).
+    The roms folder is its parent, because that is where every other system folder lives."""
+    key = es_systems_text(cfg)
+    if key in _DETECTED:
+        return _DETECTED[key]
+    ports = None
+    for m in re.finditer(r"<system>.*?</system>", key, re.S):
+        blk = m.group(0)
+        nm, pa = re.search(r"<name>\s*([^<]*?)\s*</name>", blk), re.search(r"<path>\s*([^<]*?)\s*</path>", blk)
+        if nm and pa and nm.group(1) == "ports":
+            ports = Path(os.path.expanduser(pa.group(1).strip().rstrip("/") or "/"))
+            break
+    if ports is None or not ports.is_dir():
+        for cand in ("/roms2/ports", "/roms/ports"):
+            if os.path.isdir(cand):
+                ports = Path(cand)
+                break
+    out = {}
+    if Path(profile(cfg)["es_file"]).is_file():
+        out["es_cfg_dir"] = Path(profile(cfg)["es_file"]).parent
+    if ports is not None:
+        out["ports_dir"], out["roms_dir"] = ports, ports.parent
+    _DETECTED.clear()
+    _DETECTED[key] = out
+    return out
 
 
 def cat_by_folder(cfg, folder):
@@ -286,6 +374,8 @@ def cat_dir(cfg, cat):
 def device_ports_path(cfg):
     """Path of the ports folder INSIDE the handheld (e.g. /userdata/roms/ports)."""
     ports, roms = get_path(cfg, "ports_dir"), get_path(cfg, "roms_dir")
+    if profile(cfg).get("device_roms") is None:
+        return str(ports) if ports else "/roms/ports"
     try:
         rel = ports.relative_to(roms).as_posix()
     except (ValueError, AttributeError):
@@ -347,6 +437,18 @@ def list_games(cfg):
 def _cfg_info(cfg, folder):
     """name/theme from an existing es_systems cfg of that folder (hand-made ones included)."""
     info = {}
+    if is_single(cfg):
+        blk = _system_block(es_systems_text(cfg), folder)
+        if blk:
+            try:
+                root = ET.fromstring(blk)
+                for k in ("fullname", "theme", "platform", "manufacturer", "release"):
+                    e = root.find(k)
+                    if e is not None and (e.text or "").strip():
+                        info[k] = e.text.strip()
+            except ET.ParseError:
+                pass
+        return info
     d = get_path(cfg, "es_cfg_dir")
     for p in ([d / profile(cfg)["system_cfg"].format(folder=folder)] if d else []):
         try:
@@ -367,6 +469,8 @@ def discover_folders(cfg, names):
     if not roms or not roms.is_dir():
         return added
     skip = {"ports", "tools", "ports_scripts"} | set(core_skip(cfg)) | set(cfg.get("ignored_folders", []))
+    if is_single(cfg):   # never treat the firmware's own systems (dos, scummvm, ...) as categories
+        skip |= {n for n, ours in es_system_names(cfg).items() if not ours}
     for d in sorted(roms.iterdir()):
         if not d.is_dir() or d.name in known or d.name in skip or d.name.startswith(".") or not FOLDER_RE.match(d.name):
             continue
@@ -1248,6 +1352,187 @@ def existing_image_path(cfg, nome):
     return p if p.exists() else None
 
 
+# ----------------------------------------------------------------------------
+# REUSE WHAT THE PORTS FOLDER ALREADY KNOWS (<ports>/gamelist.xml) + IMAGES LYING AROUND IN IT
+# ----------------------------------------------------------------------------
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+IMPORT_IMAGE_TAGS = ("image", "thumbnail", "marquee")
+# Folders (relative to the ports folder) where scrapers and PortMaster keep pictures; loose files in the ports folder count too.
+PORTS_IMAGE_DIRS = ("images", "media/images", "media/screenshots", "media/covers", "media/boxart", "media/thumbnails",
+                    "media/marquee", "downloaded_images", "screenshots", "boxart")
+_IMAGE_WORDS = re.compile(r"(?i)[-_ .]*(image|images|thumb|thumbnail|marquee|boxart|box|screenshot|screen|cover|logo|mix|fanart)$")
+
+
+def ports_gamelist_entry(cfg, nome):
+    """What <ports>/gamelist.xml says about this script, as {tag: text} ({} if nothing). The ports folder is only READ."""
+    ports = get_path(cfg, "ports_dir")
+    if not ports:
+        return {}
+    try:
+        root = ET.parse(Path(ports) / "gamelist.xml").getroot()
+    except (OSError, ET.ParseError):
+        return {}
+    want = nome.lower()
+    hit = None
+    for g in root.findall("game"):
+        p = g.find("path")
+        if p is None or not (p.text or "").strip():
+            continue
+        t = p.text.strip()
+        t = t[2:] if t.startswith("./") else t
+        if t == nome:
+            hit = g
+            break
+        if hit is None and t.lower() == want:
+            hit = g
+    return {c.tag: (c.text or "").strip() for c in hit} if hit is not None else {}
+
+
+def _ports_file(cfg, text):
+    """File named by a path of the ports list (relative to the ports folder), if it is a real, non-empty picture."""
+    ports = get_path(cfg, "ports_dir")
+    if not ports or not text:
+        return None
+    p = Path(text)
+    if not p.is_absolute():
+        p = Path(ports) / (text[2:] if text.startswith("./") else text)
+    try:
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTS and p.stat().st_size > 0:
+            return p
+    except OSError:
+        pass
+    return None
+
+
+def ports_media(cfg, nome):
+    """{'image': Path, 'thumbnail': Path, 'marquee': Path} the ports list references and that exist on the card."""
+    entry = ports_gamelist_entry(cfg, nome)
+    out = {}
+    for tag in IMPORT_IMAGE_TAGS:
+        f = _ports_file(cfg, entry.get(tag, ""))
+        if f:
+            out[tag] = f
+    return out
+
+
+def _image_name_key(text):
+    t = _IMAGE_WORDS.sub("", str(text))
+    return re.sub(r"[^a-z0-9]", "", t.lower())
+
+
+def _image_score(stem, names):
+    k = _image_name_key(stem)
+    if not k:
+        return 0.0
+    best = 0.0
+    for n in names:
+        nk = re.sub(r"[^a-z0-9]", "", n.lower())
+        if not nk:
+            continue
+        sc = difflib.SequenceMatcher(None, k, nk).ratio()
+        if nk in k or k in nk:
+            sc += 0.3
+        best = max(best, sc)
+    return best
+
+
+def ports_image_candidates(cfg, nome, limit=60):
+    """Pictures found in the ports folder (loose files and the usual image folders), best match for this game first.
+    The picture the ports list itself uses for the game always comes first."""
+    ports = get_path(cfg, "ports_dir")
+    if not ports or not Path(ports).is_dir():
+        return []
+    ports = Path(ports)
+    found = {}
+    for d in [ports] + [ports / sub for sub in PORTS_IMAGE_DIRS]:
+        try:
+            for p in sorted(d.iterdir()):
+                if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in IMAGE_EXTS:
+                    found.setdefault(os.path.realpath(p), p)
+        except OSError:
+            continue
+    entry = ports_gamelist_entry(cfg, nome)
+    listed = {os.path.realpath(f) for f in ports_media(cfg, nome).values()}
+    base = nome[:-3] if nome.lower().endswith(".sh") else nome
+    names = [n for n in (base, default_term(nome), entry.get("name", "")) if n]
+    ranked = sorted(((10.0 + _image_score(p.stem, names) if rp in listed else _image_score(p.stem, names), p.name.lower(), p)
+                     for rp, p in found.items()), key=lambda t: (-t[0], t[1]))
+    return [p for _sc, _n, p in ranked[:limit]]
+
+
+def choose_local_image(cfg, nome, path):
+    """Remember a picture the user picked (from the ports folder or anywhere else) for this game: image mode 'local'."""
+    st = cfg["games"].setdefault(nome, {})
+    st["shot_mode"] = "local"
+    st["shot_local"] = str(path)
+    return {"shot_mode": "local", "shot_local": str(path)}
+
+
+def _copy_port_image(src, imgdir, base, kind):
+    """Copy a picture of the ports folder next to the category's own images as '<game>-<kind>.<ext>' (ES does not follow '../').
+    A different file already sitting there is never overwritten. Returns the file name or None."""
+    imgdir.mkdir(parents=True, exist_ok=True)
+    ext = src.suffix.lower()
+    for name in ("%s-%s%s" % (base, kind, ext), "%s-%s-ports%s" % (base, kind, ext)):
+        dest = imgdir / name
+        if not dest.exists():
+            shutil.copyfile(src, dest)
+            return name
+        try:
+            if dest.read_bytes() == src.read_bytes():
+                return name
+        except OSError:
+            pass
+    return None
+
+
+def import_from_ports(cfg, nome, st, game, cdir, base, present, log=print):
+    """Fill mode only: copy into the category entry what the ports list already has and the entry still lacks
+    (text fields, and pictures copied into the category's image folder). Never replaces a value or a picture that is already
+    set, never touches fields you pinned or sent to a specific source. Returns the set of tags that were imported."""
+    if not cfg.get("import_ports", True) or effective_meta_mode(cfg, st) != "fill":
+        return set()
+    entry = ports_gamelist_entry(cfg, nome)
+    if not entry:
+        return set()
+    src_map = st.get("src") or {}
+    got = set()
+    for tag in ("name",) + BLOCK_FIELDS:
+        if tag in present or not entry.get(tag):
+            continue
+        if tag != "name" and (manual_value(st, tag) or src_map.get(tag, "auto") != "auto"):
+            continue
+        if tag == "name":
+            if entry[tag] == base:       # the list agrees with the current name: nothing to write, nothing to look up
+                got.add("name")
+                continue
+            value = entry[tag]
+        else:
+            value = normalize_manual(tag, entry[tag])
+            if tag == "rating" and value is not None and float(value) <= 0:
+                value = None          # 0 means "not rated" in most lists
+        if value:
+            set_field(game, tag, value)
+            got.add(tag)
+    if st.get("shot_mode", "auto") == "auto":
+        imgdir = cdir / cfg["images_subdir"]
+        for tag, src in ports_media(cfg, nome).items():
+            cur = game.find(tag)
+            if cur is not None and (cur.text or "").strip() and (cdir / cur.text.strip()).exists():
+                continue            # a picture is already configured: never replaced
+            try:
+                fname = _copy_port_image(src, imgdir, base, tag)
+            except OSError as e:
+                log("[%s] could not copy %s from the ports folder (%s)" % (nome, tag, e))
+                continue
+            if fname:
+                set_field(game, tag, "./%s/%s" % (cfg["images_subdir"], fname))
+                got.add(tag)
+    if got:
+        log("[%s] reused from the ports list: %s" % (nome, ", ".join(sorted(got))))
+    return got
+
+
 def plan_fields(cfg, st, present, rewrite=False):
     """Decide, per block, what Apply will do. Returns ({field: source_to_fetch}, {field: pinned_value})."""
     mode = effective_meta_mode(cfg, st)
@@ -1322,6 +1607,8 @@ def apply_game(cfg, nome, log=print, rewrite=False):
         set_field(game, "path", rel)
         set_field(game, "name", base)
 
+    imported = import_from_ports(cfg, nome, st, game, cdir, base, present, log)   # reuse the ports list before going online
+    present = present | imported
     mode = effective_meta_mode(cfg, st)
     fetch, pinned = plan_fields(cfg, st, present, rewrite)
     if not (set(fetch) - {"name"}) and not pinned:
@@ -1389,7 +1676,7 @@ def apply_game(cfg, nome, log=print, rewrite=False):
                 log("[%s] no image available online" % nome)
         except Exception as e:
             log("[%s] FAILED to get screenshot (%s)" % (nome, e))
-    elif shot_mode != "none":
+    elif shot_mode != "none" and "image" not in imported:
         log("[%s] image already exists, kept" % nome)
     if raw:
         imgdir = cdir / cfg["images_subdir"]
@@ -1455,7 +1742,199 @@ def _esc(s):
     return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
+ES_BAK_SUFFIX = ".pmf-backup"
+_SYSTEM_RE = re.compile(r"<system>.*?</system>", re.S)
+
+
+def _marker(kind, folder):
+    return "<!-- PMF %s %s -->" % (kind, folder)
+
+
+def _our_re(folder):
+    return re.compile(r"[ \t]*%s.*?%s[ \t]*\n?" % (re.escape(_marker("BEGIN", folder)), re.escape(_marker("END", folder))), re.S)
+
+
+def _strip_ours(text):
+    return re.sub(r"[ \t]*<!-- PMF BEGIN (\S+) -->.*?<!-- PMF END \1 -->[ \t]*\n?", "", text, flags=re.S)
+
+
+def _system_block(text, folder):
+    """The <system>...</system> text whose <name> is `folder` (ours or not), else None."""
+    for m in _SYSTEM_RE.finditer(text):
+        n = re.search(r"<name>\s*([^<]*?)\s*</name>", m.group(0))
+        if n and n.group(1) == folder:
+            return m.group(0)
+    return None
+
+
+def es_system_names(cfg):
+    """{system name: created_by_this_tool} for every system in es_systems.cfg (ArkOS family)."""
+    text = es_systems_text(cfg)
+    ours = set(re.findall(r"<!-- PMF BEGIN (\S+) -->", text))
+    out = {}
+    for m in _SYSTEM_RE.finditer(text):
+        n = re.search(r"<name>\s*([^<]*?)\s*</name>", m.group(0))
+        if n:
+            out[n.group(1)] = n.group(1) in ours
+    return out
+
+
+# Where EmulationStation keeps its settings and themes on the ArkOS family (tests point these at a temporary folder).
+ES_SETTINGS_FILE = "~/.emulationstation/es_settings.cfg"
+THEME_BASE_DIRS = ("/etc/emulationstation/themes", "/roms/themes", "/roms2/themes", "~/.emulationstation/themes")
+# Folders where themes keep one logo / artwork file per system key. Art Book Next (Knulli) uses _inc/systems/logos;
+# the ArkOS port es-theme-art-book-next-arkos keeps <key>.svg (logo) and <key>.png (artwork) directly in _inc/systems.
+THEME_ART_DIRS = ("_inc/systems", "_inc/systems/logos", "art", "assets", "logos", "systems")
+# When the theme has no artwork for a key, these are tried in order (the first one the theme really has wins).
+THEME_ALIASES = {
+    "steam": ("pc", "windows", "msdos", "dos"), "windows": ("pc", "steam"), "pc": ("steam", "windows"),
+    "gc": ("gamecube",), "ps2": ("playstation2",), "wii": ("nintendowii",), "psvita": ("vita",), "xbox360": ("xbox",),
+}
+
+
+def active_theme_dir(cfg):
+    """Folder of the EmulationStation theme that is switched on (ArkOS family), or None."""
+    try:
+        sett = Path(os.path.expanduser(ES_SETTINGS_FILE)).read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    m = re.search(r'name="ThemeSet"\s+value="([^"]+)"', sett)
+    if not m:
+        return None
+    for base in THEME_BASE_DIRS:
+        d = Path(os.path.expanduser(base)) / m.group(1)
+        if d.is_dir():
+            return d
+    return None
+
+
+def theme_art(cfg):
+    """{system key: set of kinds} for the ACTIVE theme: 'svg' / 'png' (logo or artwork file) or 'dir' (a folder per system).
+    Empty when there is no theme or its layout is not understood (then the chosen icon is simply kept)."""
+    art = {}
+    d = active_theme_dir(cfg)
+    if d is None:
+        return art
+
+    def add(key, kind):
+        art.setdefault(key, set()).add(kind)
+    try:
+        for p in d.iterdir():
+            if p.is_dir():
+                add(p.name, "dir")
+        for sub in THEME_ART_DIRS:
+            sd = d / sub
+            if sd.is_dir():
+                for p in sd.iterdir():
+                    if p.is_file():
+                        add(p.stem, p.suffix.lower().lstrip("."))
+                    elif p.is_dir():
+                        add(p.name, "dir")
+    except OSError:
+        return {}
+    return art if ({"gba", "snes", "ports", "nes"} & set(art)) else {}
+
+
+def theme_keys_available(cfg):
+    """System keys the ACTIVE EmulationStation theme has artwork for (best effort; empty set = unknown)."""
+    return set(theme_art(cfg))
+
+
+def _resolve_in(art, key):
+    """Best key for `key` given the theme's artwork: one with a real logo (svg or a folder) first, then any artwork, else 'ports'."""
+    cands = (key,) + THEME_ALIASES.get(key, ())
+    for want_logo in (True, False):
+        for c in cands:
+            kinds = art.get(c)
+            if kinds and (not want_logo or kinds & {"svg", "dir"}):
+                return c
+    return "ports"
+
+
+def resolve_theme(cfg, key):
+    """Theme key that really exists in the active theme (ArkOS themes do not all know gc/wii/ps2/steam...).
+    PC: 'steam' only has artwork (no logo) in the ArkOS Art Book port, so 'pc' is used. Falls back to 'ports'."""
+    if not is_single(cfg):
+        return key
+    art = theme_art(cfg)
+    if not art:
+        return key
+    return _resolve_in(art, key)
+
+
+def friendly_themes(cfg):
+    """[(text, key)] for the icon pickers. Knulli: the full list. ArkOS family: only icons the active theme really has
+    (several entries that would resolve to the same icon collapse into one)."""
+    if not is_single(cfg):
+        return list(FRIENDLY_THEMES)
+    art = theme_art(cfg)
+    if not art:
+        return list(FRIENDLY_THEMES)
+    out, seen = [], set()
+    for text, key in FRIENDLY_THEMES:
+        r = _resolve_in(art, key)
+        if r == "ports" and key != "ports":
+            continue
+        if r in seen:
+            continue
+        seen.add(r)
+        out.append((text.split(" - ")[0] if r != key or text.startswith("PC") else text, r))
+    return out
+
+
+def _esc(s):
+    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
+ES_BAK_SUFFIX = ".pmf-backup"
+_SYSTEM_RE = re.compile(r"<system>.*?</system>", re.S)
+
+
+def _marker(kind, folder):
+    return "<!-- PMF %s %s -->" % (kind, folder)
+
+
+def _our_re(folder):
+    return re.compile(r"[ \t]*%s.*?%s[ \t]*\n?" % (re.escape(_marker("BEGIN", folder)), re.escape(_marker("END", folder))), re.S)
+
+
+def _strip_ours(text):
+    return re.sub(r"[ \t]*<!-- PMF BEGIN (\S+) -->.*?<!-- PMF END \1 -->[ \t]*\n?", "", text, flags=re.S)
+
+
+def _system_block(text, folder):
+    """The <system>...</system> text whose <name> is `folder` (ours or not), else None."""
+    for m in _SYSTEM_RE.finditer(text):
+        n = re.search(r"<name>\s*([^<]*?)\s*</name>", m.group(0))
+        if n and n.group(1) == folder:
+            return m.group(0)
+    return None
+
+
+def _esc(s):
+    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
 def system_xml(cfg, cat):
+    """Stand-alone es_systems_<folder>.cfg (Knulli) or one marked block for es_systems.cfg (ArkOS)."""
+    pr = profile(cfg)
+    if is_single(cfg):
+        path = "%s/%s/" % (str(get_path(cfg, "roms_dir")).rstrip("/"), cat["folder"])
+        body = """\t<system>
+\t\t<name>%s</name>
+\t\t<fullname>%s</fullname>
+\t\t<path>%s</path>
+\t\t<extension>.sh .SH</extension>
+\t\t<command>%s</command>
+\t\t<platform>%s</platform>
+\t\t<theme>%s</theme>
+\t\t<manufacturer>%s</manufacturer>
+\t\t<release>%s</release>
+\t\t<hardware>console</hardware>
+\t</system>
+""" % (_esc(cat["folder"]), _esc(cat["name"]), _esc(path), _esc(pr["es_command"]), _esc(cat["platform"]),
+       _esc(resolve_theme(cfg, cat["theme"])), _esc(cat["manufacturer"]), _esc(cat["release"]))
+        return "\t%s\n%s\t%s\n" % (_marker("BEGIN", cat["folder"]), body, _marker("END", cat["folder"]))
     return """<?xml version="1.0"?>
 %s
 <systemList>
@@ -1473,16 +1952,45 @@ def system_xml(cfg, cat):
     </system>
 </systemList>
 """ % (XML_MARK, _esc(cat["name"]), _esc(cat["folder"]), _esc(cat["manufacturer"]), _esc(cat["release"]),
-       _esc(profile(cfg)["device_roms"]), _esc(cat["folder"]), _esc(profile(cfg)["es_command"]), _esc(cat["platform"]), _esc(cat["theme"]))
+       _esc(pr["device_roms"]), _esc(cat["folder"]), _esc(pr["es_command"]), _esc(cat["platform"]), _esc(cat["theme"]))
 
 
 def system_cfg_path(cfg, cat):
+    if is_single(cfg):
+        return Path(profile(cfg)["es_file"])
     return get_path(cfg, "es_cfg_dir") / profile(cfg)["system_cfg"].format(folder=cat["folder"])
 
 
+def _write_es_file(cfg, text, log=print):
+    """Validate, back up once and write es_systems.cfg (falls back to sudo when it is not writable).
+    A file that does not parse is NEVER written - a broken es_systems.cfg would stop EmulationStation from starting."""
+    ET.fromstring(text)
+    p = Path(profile(cfg)["es_file"])
+    bak = p.with_name(p.name + ES_BAK_SUFFIX)
+    tmp = config_dir() / "es_systems.new"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    write_text_lf(tmp, text)
+    try:
+        if not bak.exists():
+            try:
+                shutil.copy2(p, bak)
+            except OSError:
+                subprocess.run(["sudo", "-n", "cp", "-p", str(p), str(bak)], check=True)
+        try:
+            shutil.copyfile(tmp, p)
+        except OSError:
+            subprocess.run(["sudo", "-n", "cp", str(tmp), str(p)], check=True)
+    finally:
+        tmp.unlink(missing_ok=True)
+    log("es_systems.cfg updated (backup: %s)" % bak.name)
+
+
 def foreign_cfgs(cfg):
-    """Existing cfg files NOT created by this app (e.g. ones you wrote by hand)."""
+    """Existing system definitions NOT created by this app (e.g. ones you wrote by hand)."""
     out = []
+    if is_single(cfg):
+        names = es_system_names(cfg)
+        return [Path(profile(cfg)["es_file"]) for c in cfg["categories"] if names.get(c["folder"]) is False][:1]
     for cat in cfg["categories"]:
         p = system_cfg_path(cfg, cat)
         if p.exists() and not is_ours_xml(p.read_text(encoding="utf-8", errors="ignore")):
@@ -1491,6 +1999,39 @@ def foreign_cfgs(cfg):
 
 
 def install_systems(cfg, overwrite_foreign=False, log=print, only=None):
+    if is_single(cfg):
+        text = es_systems_text(cfg)
+        if not text:
+            log("Could not read %s. dArkOS keeps its menu list on the system partition, which Windows cannot open - "
+                "run the gamepad edition on the console to install the category menus." % profile(cfg)["es_file"])
+            return
+        new, n = text, 0
+        for cat in cfg["categories"]:
+            if only and cat["folder"] != only:
+                continue
+            f = cat["folder"]
+            if not FOLDER_RE.match(f) or "--" in f:
+                log("Invalid folder '%s' (use a-z, 0-9, _ and -). Skipped." % f)
+                continue
+            foreign = _system_block(_strip_ours(new), f)
+            if foreign and not overwrite_foreign:
+                log("Kept (already existed): %s" % f)
+                continue
+            if foreign:
+                new = new.replace(foreign, "", 1)
+            blk = system_xml(cfg, cat)
+            if _our_re(f).search(new):
+                new = _our_re(f).sub(lambda m: blk, new, count=1)
+            else:
+                i = new.rindex("</systemList>")
+                new = new[:i] + blk + new[i:]
+            cat_dir(cfg, cat).mkdir(parents=True, exist_ok=True)
+            n += 1
+            log("Installed: %s" % cat["name"])
+        if new != text:
+            _write_es_file(cfg, new, log)
+        log("Menus ready. EmulationStation restarts when you quit this tool. Systems with no games stay hidden.")
+        return
     for cat in cfg["categories"]:
         if only and cat["folder"] != only:
             continue
@@ -1505,10 +2046,40 @@ def install_systems(cfg, overwrite_foreign=False, log=print, only=None):
         write_text_lf(p, system_xml(cfg, cat))
         cat_dir(cfg, cat).mkdir(parents=True, exist_ok=True)
         log("Installed: %s" % p.name)
-    log("Restart Knulli (Menu > Quit > Restart System). Systems with no games stay hidden.")
+    log("Restart the system (Menu > Quit > Restart System). Systems with no games stay hidden.")
+
+
+def _remove_system(cfg, cat, remove_foreign=False, log=print):
+    """Remove one category's system from es_systems.cfg (ArkOS). Returns True when the file was changed."""
+    f = cat["folder"]
+    text = es_systems_text(cfg)
+    new = _our_re(f).sub("", text, count=1)
+    if new == text:
+        blk = _system_block(text, f)
+        if blk and remove_foreign:
+            new = text.replace(blk, "", 1)
+        elif blk:
+            log("Kept %s (not created by this tool)" % f)
+    if new != text:
+        _write_es_file(cfg, new, log)
+        log("Removed: %s" % cat["name"])
+        return True
+    return False
 
 
 def remove_systems(cfg, remove_foreign=False, log=print):
+    if is_single(cfg):
+        text = es_systems_text(cfg)
+        new = _strip_ours(text)
+        if remove_foreign:
+            for cat in cfg["categories"]:
+                blk = _system_block(new, cat["folder"])
+                if blk:
+                    new = new.replace(blk, "", 1)
+        if new != text:
+            _write_es_file(cfg, new, log)
+            log("Category menus removed.")
+        return
     for cat in cfg["categories"]:
         p = system_cfg_path(cfg, cat)
         if not p.exists():
@@ -1519,6 +2090,12 @@ def remove_systems(cfg, remove_foreign=False, log=print):
             log("Removed: %s" % p.name)
         else:
             log("Kept (not created by this app): %s" % p.name)
+
+
+def restart_es():
+    """Restart EmulationStation (ArkOS has no 'reload' API). Detached, so it still happens after this program exits."""
+    subprocess.Popen(["bash", "-c", "sleep 1; sudo -n systemctl --no-block restart emulationstation"],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 # ----------------------------------------------------------------------------
@@ -1615,7 +2192,9 @@ def remove_category(cfg, folder, wipe=False, remove_foreign_cfg=False, log=print
                     d.rmdir()
                 except OSError:
                     log("Folder %s kept (it still has other files)" % d.name)
-        if get_path(cfg, "es_cfg_dir") is not None:
+        if is_single(cfg):
+            _remove_system(cfg, cat, remove_foreign_cfg, log)
+        elif get_path(cfg, "es_cfg_dir") is not None:
             p = system_cfg_path(cfg, cat)
             if p.exists():
                 if is_ours_xml(_read(p)) or remove_foreign_cfg:
