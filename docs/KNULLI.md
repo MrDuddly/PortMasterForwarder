@@ -2,7 +2,7 @@
 
 > PortMasterForwarder is independent and **not affiliated with PortMaster** ([statement](INDEPENDENCE.md)).
 
-> **PortMasterForwarder was developed and tested only on Knulli (Anbernic RG35XX H).** Everything else is **untested**.
+> **PortMasterForwarder was developed and tested on Knulli (Anbernic RG35XX H)** (and later on dArkOS RE, see [DARKOS.md](DARKOS.md)). Everything else is **untested**.
 
 ## Compatibility
 

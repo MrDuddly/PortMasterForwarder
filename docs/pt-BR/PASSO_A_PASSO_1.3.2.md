@@ -32,5 +32,5 @@ Tudo é feito pelo site, arrastando arquivos.
 - O `.exe` e os zips não são assinados; o aviso do Windows SmartScreen é esperado.
 
 ## Lembretes
-- A edição Knulli é a única **testada**; a do dArkOS é **experimental**. Mantenha esse aviso na release.
+- Plataformas **testadas**: Knulli (RG35XX H) e dArkOS RE (R36S). Outros firmwares e aparelhos não foram testados; mantenha esse aviso na release.
 - O projeto é **independente** e sem relação com o PortMaster.

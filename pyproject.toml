@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "portmasterforwarder"
 dynamic = ["version"]
-description = "Your games. Properly organized. Categories, metadata and images for ports on EmulationStation-based handhelds (tested on Knulli only)."
+description = "Your games. Properly organized. Categories, metadata and images for ports on EmulationStation-based handhelds (tested on Knulli and dArkOS RE)."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }

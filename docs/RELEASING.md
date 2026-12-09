@@ -26,7 +26,7 @@ on Windows and the Knulli and dArkOS zips on Ubuntu, and publishes them all (wit
 - Set the repository description and topics (`knulli`, `emulationstation`, `portmaster`, `retro-handheld`).
 - Add the CI badge if you like: `https://github.com/<user>/<repo>/actions/workflows/ci.yml/badge.svg`.
 - Enable *Private vulnerability reporting* (Settings > Code security) so that [SECURITY.md](../SECURITY.md) works.
-- Keep the *Tested on Knulli only* notice until other platforms are verified by someone with the hardware.
+- Keep the "tested on Knulli and dArkOS RE" notice until other platforms are verified by someone with the hardware.
 
 ## Publishing without git (drag and drop on github.com)
 The browser upload ignores hidden items, so `.github/` (workflows), `.gitignore`, `.gitattributes` and `.editorconfig` do not get uploaded. Create the workflows with

@@ -1,5 +1,5 @@
 #!/bin/bash
-# PortMasterForwarder - gamepad GUI for dArkOS / dArkOS RE (ArkOS family) - experimental, not tested on real hardware by the author
+# PortMasterForwarder - gamepad GUI for dArkOS / dArkOS RE (ArkOS family) - tested on dArkOS RE (R36S)
 # Install: copy THIS file and the PortMasterForwarder folder to /opt/system/Tools (Options > Tools shows it).
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 DIR="$HERE/PortMasterForwarder"

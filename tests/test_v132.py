@@ -274,10 +274,10 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(core.profile_key({"profile": "arkos"}), "arkos")
         self.assertEqual(core.profile_key({"profile": "knulli"}), "knulli")
 
-    def test_notice_says_knulli_only_and_darkos_experimental(self):
-        self.assertIn("tested on Knulli only", core.COMPAT_NOTICE)
-        self.assertIn("dArkOS", core.COMPAT_NOTICE)
-        self.assertIn("experimental", core.COMPAT_NOTICE)
+    def test_notice_names_the_tested_platforms_and_nothing_else(self):
+        self.assertIn("Knulli", core.COMPAT_NOTICE)
+        self.assertIn("dArkOS RE", core.COMPAT_NOTICE)
+        self.assertIn("untested", core.COMPAT_NOTICE)
 
     def test_arkos_layout_on_a_desktop_card(self):
         cfg = {"profile": "arkos", "share": "/card"}

@@ -1,6 +1,6 @@
 # Contributing to PortMasterForwarder
 
-Thanks for helping! PortMasterForwarder is small, open source (MIT) and **tested on Knulli only**, so reports from other setups are especially valuable.
+Thanks for helping! PortMasterForwarder is small, open source (MIT) and **tested on Knulli and dArkOS RE only**, so reports from other setups are especially valuable.
 
 > PortMasterForwarder is an **independent** project and is **not affiliated with PortMaster**. Please report problems with this tool here, not to the PortMaster team.
 

@@ -361,8 +361,8 @@ class AboutDialog(tk.Toplevel):
         ttk.Label(pad, text="%s %s" % (core.APP_NAME, core.VERSION), font=("Segoe UI", 14, "bold")).pack(anchor="w")
         ttk.Label(pad, text=core.TAGLINE, foreground="#666").pack(anchor="w", pady=(0, 10))
         ttk.Label(pad, wraplength=460, justify="left", text=(
-            tr("Compatibility: %s Verified with %s. It may work with other EmulationStation-based firmware "
-            "(Batocera, ROCKNIX...) but that has not been tested, so use it there at your own risk.") % (core.COMPAT_NOTICE, core.TESTED_ON))).pack(anchor="w")
+            tr("Compatibility: %s It may work with other EmulationStation-based firmware "
+            "(Batocera, ROCKNIX...) but that has not been tested, so use it there at your own risk.") % core.COMPAT_NOTICE)).pack(anchor="w")
         ttk.Label(pad, wraplength=460, justify="left", text=(
             tr("\n%s\n\nFree and open-source software (%s). No warranty. Back up your SD card before using it; "
             "'Undo everything' removes what PortMasterForwarder created.\n\n"
@@ -637,7 +637,7 @@ class App(tk.Tk):
         ttk.Label(t, text=core.APP_NAME, font=("Segoe UI", 16, "bold")).pack(side="left")
         ttk.Label(t, text="   " + core.TAGLINE, foreground="#666").pack(side="left")
         ttk.Button(t, text=tr("About"), command=lambda: AboutDialog(self)).pack(side="right")
-        ttk.Label(t, text=tr("Tested on Knulli only"), foreground="#a05a00").pack(side="right", padx=10)
+        ttk.Label(t, text=tr("Tested on Knulli and dArkOS RE"), foreground="#a05a00").pack(side="right", padx=10)
 
         f = ttk.Frame(self, padding=(10, 8, 10, 0))
         f.pack(fill="x")

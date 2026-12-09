@@ -10,16 +10,15 @@
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-blue">
   <img alt="Windows" src="https://img.shields.io/badge/edition-Windows-0078d4">
   <img alt="Knulli gamepad" src="https://img.shields.io/badge/edition-Knulli%20gamepad-orange">
-  <img alt="dArkOS experimental" src="https://img.shields.io/badge/edition-dArkOS%20(experimental)-yellow">
-  <img alt="Tested on Knulli only" src="https://img.shields.io/badge/tested%20on-Knulli%20only-orange">
+  <img alt="dArkOS" src="https://img.shields.io/badge/edition-dArkOS%20RE-yellow">
+  <img alt="Tested on Knulli and dArkOS RE" src="https://img.shields.io/badge/tested%20on-Knulli%20%2B%20dArkOS%20RE-orange">
   <img alt="Not affiliated with PortMaster" src="https://img.shields.io/badge/not%20affiliated%20with-PortMaster-lightgrey">
 </p>
 
-> ## ⚠️ Compatibility notice - tested on Knulli only
-> PortMasterForwarder was **developed and tested only on Knulli** (Anbernic RG35XX H).
+> ## ⚠️ Compatibility notice - tested on Knulli and dArkOS RE
+> PortMasterForwarder was **developed and tested on Knulli** (Anbernic RG35XX H) **and on dArkOS RE** (R36S).
 > It has **not been tested** on other firmware (Batocera, ROCKNIX, muOS, ...) or on other devices.
-> The **dArkOS / dArkOS RE edition is experimental**: it was adapted from a community build and checked against a diagnostic of a real dArkOS RE device (R36S),
-> but the author has not run it on that hardware yet.
+> The dArkOS / dArkOS RE edition began as a community build and was then checked against a device diagnostic and tested on an R36S.
 > It may work on other EmulationStation-based systems, but nothing is guaranteed there - please use it at your own risk and
 > **back up your SD card first**. If you try it elsewhere, a [compatibility report](.github/ISSUE_TEMPLATE/compatibility_report.md) is very welcome.
 > Details: [docs/KNULLI.md](docs/KNULLI.md) - [docs/DARKOS.md](docs/DARKOS.md).
@@ -44,7 +43,7 @@ It does **not** install emulators and does **not** make games run on hardware th
 | Edition | Where it runs | Status | How to get it |
 |---|---|---|---|
 | **Knulli gamepad edition** | **On the handheld**, from *Tools*, controlled with the console buttons (pygame) | **Tested** (RG35XX H) | `PortMasterForwarder-<version>-knulli.zip` - copy its `roms` folder to the SHARE partition ([guide](docs/GAMEPAD.md), [pt-BR](README.pt-BR.md)) |
-| **dArkOS / dArkOS RE gamepad edition** | **On the handheld**, from *Options > Tools* | **Experimental** - not run on real hardware by the author ([notes](docs/DARKOS.md)) | `PortMasterForwarder-<version>-darkos.zip` - copy its contents to `/opt/system/Tools` |
+| **dArkOS / dArkOS RE gamepad edition** | **On the handheld**, from *Options > Tools* | **Tested** on dArkOS RE (R36S) ([notes](docs/DARKOS.md)) | `PortMasterForwarder-<version>-darkos.zip` - copy its contents to `/opt/system/Tools` |
 | **Windows edition** | On your PC with the SD card inserted (tkinter, window with live preview) | `PortMasterForwarder.exe` from the [Releases](../../releases) page |
 
 All editions use the same rules and the same files on the card, so you can switch between them. The platform (Knulli or dArkOS) is detected automatically. The rest of this page describes the Windows edition;
@@ -144,7 +143,7 @@ The menus are available in **English and Portuguese (Brazil)** (*Options > Langu
 
 ## Known limitations
 
-- **Tested on Knulli only** (see the notice above); the dArkOS / dArkOS RE edition is experimental.
+- **Tested on Knulli (RG35XX H) and dArkOS RE (R36S) only** (see the notice above).
 - Network integrations were developed against documented APIs and simulated responses; real services can change.
 - Wikipedia lookups can pick the wrong article for very generic titles (use *Fetch* and check the preview).
 - Games not on Steam get no automatic image unless a RAWG key is set (or you pick an image from your computer).

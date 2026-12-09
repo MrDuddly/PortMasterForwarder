@@ -13,15 +13,15 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
   folder* on the game screen (preview, A chooses, B goes back). It searches the folder itself and `images`, `media/images`, `downloaded_images`, ... and stores the choice as a local image.
 - **Languages.** English (default) and Portuguese (Brazil); *Language* in Options (Windows) and in the START menu (gamepad), applied after a restart.
   Translations live in `locales/pt-BR.json`; strings without a translation stay in English.
-- **dArkOS / dArkOS RE (experimental).** One code base now holds the Knulli and the ArkOS-family profiles and picks one automatically
+- **dArkOS / dArkOS RE.** One code base now holds the Knulli and the ArkOS-family profiles and picks one automatically
   (`/userdata/roms` = Knulli, `/etc/emulationstation/es_systems.cfg` = dArkOS, or the SD card layout on a desktop). `scripts/build_release.sh` builds
-  `...-knulli.zip` and `...-darkos.zip`. The dArkOS package was adapted from a community build and checked against a device diagnostic; it has not been run on real hardware by the author.
+  `...-knulli.zip` and `...-darkos.zip`. The dArkOS package was adapted from a community build, checked against a device diagnostic and tested on a dArkOS RE R36S.
 ### Fixed
 - **PC and Android icons with the ArkOS "Art Book Next" theme.** That theme keeps its logos in `_inc/systems/<key>.svg`; the old lookup did not understand the layout and kept
   `steam`, which has no logo there. The icon is now resolved against the ACTIVE theme (PC uses `pc`; unknown keys fall back to `ports`) and the icon lists on dArkOS show only icons the theme has.
   The theme has artwork but no logo for `android`, so Android keeps its own artwork.
 ### Changed
-- The compatibility notice says: tested on Knulli only; dArkOS / dArkOS RE is experimental.
+- The compatibility notice now says: tested on Knulli (RG35XX H) and dArkOS RE (R36S).
 
 ## [1.3.1]
 ### Added

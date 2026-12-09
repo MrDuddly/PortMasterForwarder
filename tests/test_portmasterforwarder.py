@@ -644,13 +644,14 @@ class ProjectTests(unittest.TestCase):
         self.assertRegex((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), r"## \[?%s\]?" % re.escape(PKG_VERSION))
         self.assertIn("attr = \"portmasterforwarder.__version__\"", (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
-    def test_knulli_only_notice_is_clear_everywhere(self):
-        self.assertIn("tested on Knulli only", core.COMPAT_NOTICE)
+    def test_tested_platforms_notice_is_clear_everywhere(self):
+        self.assertIn("Tested on Knulli", core.COMPAT_NOTICE)
+        self.assertIn("dArkOS RE", core.COMPAT_NOTICE)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertRegex(readme[:1500], r"(?i)tested (only )?on Knulli")
         self.assertIn("untested", (ROOT / "docs" / "KNULLI.md").read_text(encoding="utf-8").lower())
         app_src = (SRC / "app.py").read_text(encoding="utf-8")
-        self.assertIn("Tested on Knulli only", app_src)
+        self.assertIn("Tested on Knulli and dArkOS RE", app_src)
         self.assertIn("core.COMPAT_NOTICE", app_src)
 
     def test_build_files_reference_the_exe(self):

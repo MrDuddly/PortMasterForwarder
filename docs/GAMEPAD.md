@@ -1,6 +1,6 @@
 # Gamepad edition (runs on the handheld)
 
-> Developed and tested on **Knulli only** (Anbernic RG35XX H). Independent project, **not affiliated with PortMaster**.
+> Tested on **Knulli** (Anbernic RG35XX H) and **dArkOS RE** (R36S). Independent project, **not affiliated with PortMaster**.
 
 PortMasterForwarder runs from **Tools** on the console and is controlled **entirely with the console buttons** - no PC and no SD card swapping.
 

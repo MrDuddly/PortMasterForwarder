@@ -1,8 +1,8 @@
-# dArkOS / dArkOS RE edition (experimental)
+# dArkOS / dArkOS RE edition
 
-> **Status: experimental.** PortMasterForwarder was developed and **tested on Knulli only**. The dArkOS / dArkOS RE support was adapted from a community build and
-> checked against a diagnostic of a real dArkOS RE device (R36S, Debian 13, kernel 4.4). The author has **not run it on that hardware**. Back up your cards and
-> send `PortMasterForwarder/data/log.txt` if something fails. This is an independent project, not affiliated with PortMaster.
+> **Status:** tested on a dArkOS RE R36S (Debian 13, kernel 4.4). The edition began as a community build and was checked against a diagnostic of that device
+> before it was run on it. Other devices and dArkOS variants are untested. Back up your cards and send `PortMasterForwarder/data/log.txt` if something fails.
+> This is an independent project, not affiliated with PortMaster.
 
 ## Install
 1. Download `PortMasterForwarder-<version>-darkos.zip` and unzip it.

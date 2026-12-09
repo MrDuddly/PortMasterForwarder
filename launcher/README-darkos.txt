@@ -1,9 +1,8 @@
-PortMasterForwarder 1.3.2 - dArkOS / dArkOS RE (ArkOS family)  -  EXPERIMENTAL
-==============================================================================
+PortMasterForwarder 1.3.2 - dArkOS / dArkOS RE (ArkOS family)
+=============================================================
 
 PortMasterForwarder is an independent project. It is NOT affiliated with, endorsed by or related to PortMaster.
-It was developed and tested on Knulli only. This dArkOS / dArkOS RE package was adapted from a community build and checked
-against a diagnostic of a real dArkOS RE device (R36S), but the author has not run it on that hardware: expect rough edges.
+Tested on Knulli (RG35XX H) and on dArkOS RE (R36S). Other firmware and devices are untested.
 If something fails, send PortMasterForwarder/data/log.txt (or ~/.config/PortMasterForwarder/log.txt).
 
 INSTALL / INSTALAR

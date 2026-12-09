@@ -33,9 +33,8 @@ except ImportError:  # the app works without Pillow (no resizing / previews)
 APP_NAME = "PortMasterForwarder"
 VERSION = __version__
 TAGLINE = "Your games. Properly organized."
-TESTED_ON = "Knulli (Anbernic RG35XX H)"
-COMPAT_NOTICE = ("Developed and tested on Knulli only. dArkOS / dArkOS RE support was adapted from a community build and "
-                 "checked against a device diagnostic - experimental. Other firmware and devices are untested.")
+TESTED_ON = "Knulli (Anbernic RG35XX H) and dArkOS RE (R36S)"
+COMPAT_NOTICE = ("Tested on Knulli (Anbernic RG35XX H) and dArkOS RE (R36S). Other firmware and devices are untested.")
 LICENSE_NAME = "MIT License"
 INDEPENDENCE_SHORT = "Independent, unofficial project - not affiliated with PortMaster."
 INDEPENDENCE_NOTICE = ("PortMasterForwarder is an independent, unofficial community project. It is not affiliated with, endorsed by, "

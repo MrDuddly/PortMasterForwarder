@@ -24,10 +24,10 @@ PortMasterForwarder helps organize your PortMaster games into custom EmulationSt
 * Designed for handheld devices running Knulli.
 * Manage your game library directly from your device.
 
-**dArkOS / dArkOS RE Edition (experimental)**
+**dArkOS / dArkOS RE Edition**
 
 * Gamepad-controlled interface for handhelds running dArkOS or dArkOS RE.
-* Adapted from a community build and checked against a diagnostic of a real dArkOS RE device.
+* Adapted from a community build, checked against a device diagnostic and tested on a dArkOS RE R36S.
 * Installs pygame automatically on first run (needs Wi-Fi, one time only).
 
 ## Downloads
@@ -40,7 +40,7 @@ Each file has a matching `.sha256` file for download verification.
 
 ## Compatibility
 
-Developed and tested on **Knulli only**. dArkOS / dArkOS RE support was adapted from a community build and checked against a device diagnostic, but it has not been run on real hardware by the author, so please treat it as experimental. Compatibility with other firmware distributions has not been verified.
+Developed and tested on **Knulli** (Anbernic RG35XX H) and **dArkOS RE** (R36S). Other firmware and devices have not been tested, so back up your SD card first and use them at your own risk.
 
 ## Disclaimer
 

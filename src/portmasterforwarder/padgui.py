@@ -1,4 +1,4 @@
-"""PortMasterForwarder - gamepad GUI (pygame, 8-bit CRT look, blue theme) for running directly on the handheld (Knulli; dArkOS / dArkOS RE experimental)."""
+"""PortMasterForwarder - gamepad GUI (pygame, 8-bit CRT look, blue theme) for running directly on the handheld (Knulli and dArkOS / dArkOS RE)."""
 import os
 import sys
 import threading
